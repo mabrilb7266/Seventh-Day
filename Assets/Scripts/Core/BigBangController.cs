@@ -56,6 +56,10 @@ public class BigBangController : MonoBehaviour
     [SerializeField] private float cameraZoomOutAmount = 0.6f;
     [SerializeField] private float cameraZoomDuration = 0.85f;
 
+    [Header("Suavizado de cámara")]
+    [SerializeField] private float shakeNoiseFrequency = 2.2f;
+    [SerializeField] private float cameraReturnSmoothness = 12f;
+
     [Header("Explosión")]
     [SerializeField] private float flashDuration = 0.25f;
     [SerializeField] private float shockwaveDelay = 0.03f;
@@ -78,6 +82,8 @@ public class BigBangController : MonoBehaviour
     private float baseOrthoSize;
     private bool hasBaseOrthoSize = false;
     private float baseLightIntensity = 1f;
+    private float shakeNoiseTime;
+    private Vector2 shakeNoiseSeed;
 
     private void Awake()
     {
@@ -90,6 +96,7 @@ public class BigBangController : MonoBehaviour
             baseLightIntensity = globalLight.intensity;
 
         currentRotationSpeed = haloRotationSpeed;
+        shakeNoiseSeed = new Vector2(Random.Range(0f, 1000f), Random.Range(0f, 1000f));
         HideAllIntroElements();
     }
 
@@ -153,11 +160,26 @@ public class BigBangController : MonoBehaviour
         }
 
         // Temblor progresivo durante formación, contracción y tensión previa
-        if (currentContinuousShake > 0f && targetCamera != null)
+        if (targetCamera != null && hasCameraBasePos)
         {
-            CacheCameraBaselines();
-            Vector2 offset = Random.insideUnitCircle * currentContinuousShake;
-            targetCamera.transform.localPosition = cameraBaseLocalPos + new Vector3(offset.x, offset.y, 0f);
+            Vector3 targetPosition = cameraBaseLocalPos;
+
+            if (currentContinuousShake > 0f)
+            {
+                shakeNoiseTime += Time.deltaTime * shakeNoiseFrequency;
+                Vector2 noise = new Vector2(
+                    Mathf.PerlinNoise(shakeNoiseSeed.x, shakeNoiseTime) * 2f - 1f,
+                    Mathf.PerlinNoise(shakeNoiseSeed.y, shakeNoiseTime) * 2f - 1f
+                );
+                targetPosition += new Vector3(noise.x, noise.y, 0f) * currentContinuousShake;
+            }
+
+            float smoothing = 1f - Mathf.Exp(-cameraReturnSmoothness * Time.deltaTime);
+            targetCamera.transform.localPosition = Vector3.Lerp(
+                targetCamera.transform.localPosition,
+                targetPosition,
+                smoothing
+            );
         }
     }
 
@@ -177,6 +199,7 @@ public class BigBangController : MonoBehaviour
         hasStarted = true;
         if (introRoot != null) introRoot.SetActive(true);
         currentRotationSpeed = haloRotationSpeed;
+        shakeNoiseTime = 0f;
         CacheCameraBaselines();
         StartCoroutine(SingularitySequence());
     }
@@ -336,8 +359,17 @@ public class BigBangController : MonoBehaviour
             float t = Mathf.Clamp01(elapsed / duration);
             float currentJitter = coreJitterAmount * Mathf.Lerp(0.6f, 1.5f, t);
 
-            Vector2 offset = Random.insideUnitCircle * currentJitter;
-            singularity.transform.localPosition = basePos + new Vector3(offset.x, offset.y, 0f);
+            float jitterTime = Time.time * 8f;
+            Vector2 noise = new Vector2(
+                Mathf.PerlinNoise(jitterTime, 11.37f) * 2f - 1f,
+                Mathf.PerlinNoise(23.81f, jitterTime) * 2f - 1f
+            );
+            Vector3 targetPosition = basePos + new Vector3(noise.x, noise.y, 0f) * currentJitter;
+            singularity.transform.localPosition = Vector3.Lerp(
+                singularity.transform.localPosition,
+                targetPosition,
+                1f - Mathf.Exp(-18f * Time.deltaTime)
+            );
             yield return null;
         }
 
@@ -473,7 +505,12 @@ public class BigBangController : MonoBehaviour
                 {
                     float t = Mathf.Clamp01(elapsed / Mathf.Max(explosionShakeDuration, 0.01f));
                     float punchFalloff = Mathf.Pow(1f - t, 2.2f);
-                    Vector2 shake = Random.insideUnitCircle * (explosionShakeIntensity * punchFalloff);
+                    shakeNoiseTime += Time.deltaTime * (shakeNoiseFrequency * 2.5f);
+                    Vector2 noise = new Vector2(
+                        Mathf.PerlinNoise(shakeNoiseSeed.x, shakeNoiseTime) * 2f - 1f,
+                        Mathf.PerlinNoise(shakeNoiseSeed.y, shakeNoiseTime) * 2f - 1f
+                    );
+                    Vector2 shake = noise * (explosionShakeIntensity * punchFalloff);
                     targetCamera.transform.localPosition = cameraBaseLocalPos + new Vector3(shake.x, shake.y, 0f);
                 }
                 else
