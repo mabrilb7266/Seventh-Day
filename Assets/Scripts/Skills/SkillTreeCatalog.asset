@@ -1,0 +1,115 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 52a5dfce660af464183c405e8ef0d368, type: 3}
+  m_Name: SkillTreeCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::SkillTreeCatalogSO
+  tabs:
+  - tabId: cosmos
+    label: Cosmos
+    unlockIfSkillId: 
+    requiredSkillLevel: 1
+  - tabId: world
+    label: World
+    unlockIfSkillId: world_seed
+    requiredSkillLevel: 1
+  skills:
+  - id: starlight_conduit
+    tabId: cosmos
+    title: Starlight Conduit
+    description: Widens mote tracking radius and slightly increases the mote spawn
+      rate
+    maxLevel: 5
+    baseCost: 5
+    costMultiplier: 1.55
+    prerequisiteId: 
+    graphPosition: {x: -460, y: 0}
+    trackRadiusBonusPerLevel: 0.09
+    condenseSpeedBonusPerLevel: 0
+    passiveEssencePerLevel: 0
+    essenceRewardBonusPerLevel: 0
+    unlocksFirstWorldObject: 0
+    unlocksTabId: 
+    visualGroupId: stars
+    visualObjectsPerLevel: 2
+    moteSpawnBonusPerLevel: 0.05
+  - id: stellar_core
+    tabId: cosmos
+    title: Stellar Core
+    description: Speeds up condensation and generates passive Essence/s
+    maxLevel: 4
+    baseCost: 20
+    costMultiplier: 1.65
+    prerequisiteId: starlight_conduit
+    graphPosition: {x: -140, y: 150}
+    trackRadiusBonusPerLevel: 0
+    condenseSpeedBonusPerLevel: 0.14
+    passiveEssencePerLevel: 0.35
+    essenceRewardBonusPerLevel: 0
+    unlocksFirstWorldObject: 0
+    unlocksTabId: 
+    visualGroupId: cores
+    visualObjectsPerLevel: 2
+    moteSpawnBonusPerLevel: 0
+  - id: astral_resonance
+    tabId: cosmos
+    title: Astral Resonance
+    description: Boosts Essence gained per condensed mote and expands reach
+    maxLevel: 5
+    baseCost: 25
+    costMultiplier: 1.7
+    prerequisiteId: starlight_conduit
+    graphPosition: {x: -140, y: -150}
+    trackRadiusBonusPerLevel: 0.06
+    condenseSpeedBonusPerLevel: 0
+    passiveEssencePerLevel: 0
+    essenceRewardBonusPerLevel: 0.4
+    unlocksFirstWorldObject: 0
+    unlocksTabId: 
+    visualGroupId: nebula
+    visualObjectsPerLevel: 1
+    moteSpawnBonusPerLevel: 0
+  - id: nova_ignition
+    tabId: cosmos
+    title: Nova Ignition
+    description: Accelerates condensation sharply and strengthens Essence/s
+    maxLevel: 3
+    baseCost: 45
+    costMultiplier: 1.8
+    prerequisiteId: stellar_core
+    graphPosition: {x: 220, y: 170}
+    trackRadiusBonusPerLevel: 0
+    condenseSpeedBonusPerLevel: 0.18
+    passiveEssencePerLevel: 0.85
+    essenceRewardBonusPerLevel: 0
+    unlocksFirstWorldObject: 0
+    unlocksTabId: 
+    visualGroupId: nebula
+    visualObjectsPerLevel: 1
+    moteSpawnBonusPerLevel: 0
+  - id: world_seed
+    tabId: cosmos
+    title: World Seed
+    description: Shapes the first world, boosts mote Essence, and unlocks World
+    maxLevel: 2
+    baseCost: 150
+    costMultiplier: 1.85
+    prerequisiteId: stellar_core
+    graphPosition: {x: 220, y: -150}
+    trackRadiusBonusPerLevel: 0
+    condenseSpeedBonusPerLevel: 0
+    passiveEssencePerLevel: 0
+    essenceRewardBonusPerLevel: 0.8
+    unlocksFirstWorldObject: 1
+    unlocksTabId: world
+    visualGroupId: satellites
+    visualObjectsPerLevel: 1
+    moteSpawnBonusPerLevel: 0

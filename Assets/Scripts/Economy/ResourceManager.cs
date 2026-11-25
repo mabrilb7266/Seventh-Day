@@ -6,11 +6,14 @@ public class ResourceManager : MonoBehaviour
 {
     [Header("Referencias")]
     [SerializeField] private MainMenuController mainMenuController;
+    [SerializeField] private SkillTreeManager skillTreeManager;
 
     [Header("Parámetros base del bucle")]
     [SerializeField] private double baseClickPower = 1.0;
     [SerializeField] private double basePointsPerSecond = 0.0;
     [SerializeField] private float autoSaveInterval = 15f;
+
+    private const double Epsilon = 1e-6;
 
     public double BeliefPoints { get; private set; }
     public double ClickPower { get; private set; }
@@ -27,6 +30,9 @@ public class ResourceManager : MonoBehaviour
     {
         ClickPower = baseClickPower;
         PointsPerSecond = basePointsPerSecond;
+
+        if (skillTreeManager == null)
+            skillTreeManager = FindFirstObjectByType<SkillTreeManager>();
     }
 
     private void OnEnable()
@@ -82,7 +88,17 @@ public class ResourceManager : MonoBehaviour
 
         OnResourcesChanged?.Invoke(BeliefPoints, PointsPerSecond);
         OnEraChanged?.Invoke(CurrentEra);
+
+        if (skillTreeManager == null)
+            skillTreeManager = FindFirstObjectByType<SkillTreeManager>();
+
+        if (skillTreeManager != null)
+        {
+            skillTreeManager.ResetPassiveRateTracking();
+            skillTreeManager.RecalculateAllEffects();
+        }
     }
+
     public int GetSkillLevel(string skillId)
     {
         if (mainMenuController == null || mainMenuController.CurrentSave == null) return 0;
@@ -118,6 +134,7 @@ public class ResourceManager : MonoBehaviour
             level = newLevel
         });
     }
+
     public void AddClickPoints()
     {
         if (!isActiveInGameplay) return;
@@ -125,6 +142,7 @@ public class ResourceManager : MonoBehaviour
         BeliefPoints += ClickPower;
         OnResourcesChanged?.Invoke(BeliefPoints, PointsPerSecond);
     }
+
     public void AddEssence(double amount)
     {
         if (!isActiveInGameplay || amount <= 0.0) return;
@@ -132,6 +150,7 @@ public class ResourceManager : MonoBehaviour
         BeliefPoints += amount;
         OnResourcesChanged?.Invoke(BeliefPoints, PointsPerSecond);
     }
+
     public void AddPassiveRate(double amountPerSecond)
     {
         PointsPerSecond = Math.Max(0.0, PointsPerSecond + amountPerSecond);
@@ -140,9 +159,9 @@ public class ResourceManager : MonoBehaviour
 
     public bool TrySpendPoints(double cost)
     {
-        if (cost < 0.0 || BeliefPoints < cost) return false;
+        if (cost < 0.0 || BeliefPoints + Epsilon < cost) return false;
 
-        BeliefPoints -= cost;
+        BeliefPoints = Math.Max(0.0, BeliefPoints - cost);
         OnResourcesChanged?.Invoke(BeliefPoints, PointsPerSecond);
         return true;
     }

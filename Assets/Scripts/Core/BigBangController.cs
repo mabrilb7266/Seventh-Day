@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using Random = UnityEngine.Random;
@@ -56,6 +57,10 @@ public class BigBangController : MonoBehaviour
     [SerializeField] private float cameraZoomOutAmount = 0.6f;
     [SerializeField] private float cameraZoomDuration = 0.85f;
 
+    [Header("Suavizado de cámara")]
+    [SerializeField] private float shakeNoiseFrequency = 2.2f;
+    [SerializeField] private float cameraReturnSmoothness = 12f;
+
     [Header("Explosión")]
     [SerializeField] private float flashDuration = 0.25f;
     [SerializeField] private float shockwaveDelay = 0.03f;
@@ -63,6 +68,13 @@ public class BigBangController : MonoBehaviour
     [SerializeField] private float shockwaveDuration = 1.15f;
     [SerializeField] private float shockwaveFinalSize = 16f;
     [SerializeField][Range(0f, 0.9f)] private float shockwaveFadeStart = 0.2f;
+
+    [Header("Capas extra de la explosión")]
+    [SerializeField][Range(0, 4)] private int secondaryShockwaveCount = 3;
+    [SerializeField] private float secondaryShockwaveDelay = 0.16f;
+    [SerializeField] private float secondaryShockwaveSpacing = 0.18f;
+    [SerializeField] private float secondaryShockwaveDuration = 1.35f;
+    [SerializeField][Range(0.05f, 1f)] private float secondaryShockwaveAlpha = 0.32f;
 
     [Header("Partículas del universo")]
     [SerializeField] private CursorTrailParticles cursorTrail;
@@ -78,6 +90,10 @@ public class BigBangController : MonoBehaviour
     private float baseOrthoSize;
     private bool hasBaseOrthoSize = false;
     private float baseLightIntensity = 1f;
+    private float shakeNoiseTime;
+    private Vector2 shakeNoiseSeed;
+    private readonly List<GameObject> secondaryShockwaves = new List<GameObject>();
+    private ParticleSystem singularityParticleSystem;
 
     private void Awake()
     {
@@ -90,6 +106,9 @@ public class BigBangController : MonoBehaviour
             baseLightIntensity = globalLight.intensity;
 
         currentRotationSpeed = haloRotationSpeed;
+        shakeNoiseSeed = new Vector2(Random.Range(0f, 1000f), Random.Range(0f, 1000f));
+        if (singularityParticles != null)
+            singularityParticleSystem = singularityParticles.GetComponent<ParticleSystem>();
         HideAllIntroElements();
     }
 
@@ -111,6 +130,13 @@ public class BigBangController : MonoBehaviour
         if (shockwave != null) shockwave.SetActive(false);
         if (explosionFlash != null) explosionFlash.SetActive(false);
         if (introRoot != null) introRoot.SetActive(false);
+
+        for (int i = secondaryShockwaves.Count - 1; i >= 0; i--)
+        {
+            if (secondaryShockwaves[i] != null)
+                Destroy(secondaryShockwaves[i]);
+        }
+        secondaryShockwaves.Clear();
 
         if (targetCamera != null && hasCameraBasePos)
             targetCamera.transform.localPosition = cameraBaseLocalPos;
@@ -153,11 +179,26 @@ public class BigBangController : MonoBehaviour
         }
 
         // Temblor progresivo durante formación, contracción y tensión previa
-        if (currentContinuousShake > 0f && targetCamera != null)
+        if (targetCamera != null && hasCameraBasePos)
         {
-            CacheCameraBaselines();
-            Vector2 offset = Random.insideUnitCircle * currentContinuousShake;
-            targetCamera.transform.localPosition = cameraBaseLocalPos + new Vector3(offset.x, offset.y, 0f);
+            Vector3 targetPosition = cameraBaseLocalPos;
+
+            if (currentContinuousShake > 0f)
+            {
+                shakeNoiseTime += Time.deltaTime * shakeNoiseFrequency;
+                Vector2 noise = new Vector2(
+                    Mathf.PerlinNoise(shakeNoiseSeed.x, shakeNoiseTime) * 2f - 1f,
+                    Mathf.PerlinNoise(shakeNoiseSeed.y, shakeNoiseTime) * 2f - 1f
+                );
+                targetPosition += new Vector3(noise.x, noise.y, 0f) * currentContinuousShake;
+            }
+
+            float smoothing = 1f - Mathf.Exp(-cameraReturnSmoothness * Time.deltaTime);
+            targetCamera.transform.localPosition = Vector3.Lerp(
+                targetCamera.transform.localPosition,
+                targetPosition,
+                smoothing
+            );
         }
     }
 
@@ -177,6 +218,7 @@ public class BigBangController : MonoBehaviour
         hasStarted = true;
         if (introRoot != null) introRoot.SetActive(true);
         currentRotationSpeed = haloRotationSpeed;
+        shakeNoiseTime = 0f;
         CacheCameraBaselines();
         StartCoroutine(SingularitySequence());
     }
@@ -215,7 +257,8 @@ public class BigBangController : MonoBehaviour
 
             if (singularity != null)
             {
-                float coreSize = Mathf.Lerp(initialSize, finalSize, smoothProgress);
+                float pulse = 1f + Mathf.Sin(elapsed * 4.5f) * 0.025f * smoothProgress;
+                float coreSize = Mathf.Lerp(initialSize, finalSize, smoothProgress) * pulse;
                 singularity.transform.localScale = Vector3.one * coreSize;
             }
 
@@ -223,6 +266,14 @@ public class BigBangController : MonoBehaviour
             {
                 float haloSize = Mathf.Lerp(haloInitialSize, haloFinalSize, smoothProgress);
                 singularityHalo.transform.localScale = Vector3.one * haloSize;
+            }
+
+            if (singularityParticleSystem != null)
+            {
+                var emission = singularityParticleSystem.emission;
+                emission.rateOverTime = Mathf.Lerp(8f, 32f, smoothProgress);
+                var main = singularityParticleSystem.main;
+                main.startSize = Mathf.Lerp(0.08f, 0.18f, smoothProgress);
             }
 
             yield return null;
@@ -318,6 +369,12 @@ public class BigBangController : MonoBehaviour
         if (singularityHalo != null)
             singularityHalo.transform.localScale = finalHaloScale;
 
+        if (singularityParticleSystem != null)
+        {
+            var emission = singularityParticleSystem.emission;
+            emission.rateOverTime = 3f;
+        }
+
         Debug.Log("La energía está completamente concentrada.");
     }
 
@@ -336,8 +393,17 @@ public class BigBangController : MonoBehaviour
             float t = Mathf.Clamp01(elapsed / duration);
             float currentJitter = coreJitterAmount * Mathf.Lerp(0.6f, 1.5f, t);
 
-            Vector2 offset = Random.insideUnitCircle * currentJitter;
-            singularity.transform.localPosition = basePos + new Vector3(offset.x, offset.y, 0f);
+            float jitterTime = Time.time * 8f;
+            Vector2 noise = new Vector2(
+                Mathf.PerlinNoise(jitterTime, 11.37f) * 2f - 1f,
+                Mathf.PerlinNoise(23.81f, jitterTime) * 2f - 1f
+            );
+            Vector3 targetPosition = basePos + new Vector3(noise.x, noise.y, 0f) * currentJitter;
+            singularity.transform.localPosition = Vector3.Lerp(
+                singularity.transform.localPosition,
+                targetPosition,
+                1f - Mathf.Exp(-18f * Time.deltaTime)
+            );
             yield return null;
         }
 
@@ -372,6 +438,8 @@ public class BigBangController : MonoBehaviour
             shockwave.SetActive(false);
             shockwave.transform.localScale = Vector3.one * shockwaveStartSize;
         }
+
+        CreateSecondaryShockwaves();
 
         SpriteRenderer flashRenderer = explosionFlash != null ? explosionFlash.GetComponent<SpriteRenderer>() : null;
         SpriteRenderer waveRenderer = shockwave != null ? shockwave.GetComponent<SpriteRenderer>() : null;
@@ -434,6 +502,8 @@ public class BigBangController : MonoBehaviour
                 }
             }
 
+            UpdateSecondaryShockwaves(elapsed);
+
             if (explosionFlash != null && elapsed <= flashDuration)
             {
                 float flashProgress = Mathf.Clamp01(elapsed / Mathf.Max(flashDuration, 0.01f));
@@ -473,7 +543,12 @@ public class BigBangController : MonoBehaviour
                 {
                     float t = Mathf.Clamp01(elapsed / Mathf.Max(explosionShakeDuration, 0.01f));
                     float punchFalloff = Mathf.Pow(1f - t, 2.2f);
-                    Vector2 shake = Random.insideUnitCircle * (explosionShakeIntensity * punchFalloff);
+                    shakeNoiseTime += Time.deltaTime * (shakeNoiseFrequency * 2.5f);
+                    Vector2 noise = new Vector2(
+                        Mathf.PerlinNoise(shakeNoiseSeed.x, shakeNoiseTime) * 2f - 1f,
+                        Mathf.PerlinNoise(shakeNoiseSeed.y, shakeNoiseTime) * 2f - 1f
+                    );
+                    Vector2 shake = noise * (explosionShakeIntensity * punchFalloff);
                     targetCamera.transform.localPosition = cameraBaseLocalPos + new Vector3(shake.x, shake.y, 0f);
                 }
                 else
@@ -503,10 +578,72 @@ public class BigBangController : MonoBehaviour
         if (shockwave != null) shockwave.SetActive(false);
         if (explosionFlash != null) explosionFlash.SetActive(false);
 
+        for (int i = secondaryShockwaves.Count - 1; i >= 0; i--)
+        {
+            if (secondaryShockwaves[i] != null)
+                Destroy(secondaryShockwaves[i]);
+        }
+        secondaryShockwaves.Clear();
+
         hasStarted = false;
         currentRotationSpeed = haloRotationSpeed;
         Debug.Log("Expansión inicial completada.");
 
         OnBigBangFinished?.Invoke();
+    }
+
+    private void CreateSecondaryShockwaves()
+    {
+        if (shockwave == null || secondaryShockwaveCount <= 0) return;
+
+        for (int i = 0; i < secondaryShockwaveCount; i++)
+        {
+            GameObject ring = Instantiate(shockwave, shockwave.transform.parent);
+            ring.name = $"SecondaryShockwave_{i + 1}";
+            ring.SetActive(false);
+
+            SpriteRenderer renderer = ring.GetComponent<SpriteRenderer>();
+            if (renderer != null)
+            {
+                Color color = renderer.color;
+                color.a = secondaryShockwaveAlpha;
+                renderer.color = color;
+                renderer.sortingOrder = renderer.sortingOrder - 1 - i;
+            }
+
+            secondaryShockwaves.Add(ring);
+        }
+    }
+
+    private void UpdateSecondaryShockwaves(float elapsed)
+    {
+        for (int i = 0; i < secondaryShockwaves.Count; i++)
+        {
+            GameObject ring = secondaryShockwaves[i];
+            if (ring == null) continue;
+
+            float delay = shockwaveDelay + secondaryShockwaveDelay * (i + 1);
+            float progress = Mathf.Clamp01((elapsed - delay) / Mathf.Max(secondaryShockwaveDuration, 0.01f));
+
+            if (elapsed < delay)
+            {
+                ring.SetActive(false);
+                continue;
+            }
+
+            ring.SetActive(true);
+            float easedProgress = 1f - Mathf.Pow(1f - progress, 3f);
+            float startSize = shockwaveStartSize * (0.65f + i * secondaryShockwaveSpacing);
+            float finalSize = shockwaveFinalSize * (0.72f + i * 0.12f);
+            ring.transform.localScale = Vector3.one * Mathf.Lerp(startSize, finalSize, easedProgress);
+
+            SpriteRenderer renderer = ring.GetComponent<SpriteRenderer>();
+            if (renderer != null)
+            {
+                Color color = renderer.color;
+                color.a = Mathf.Lerp(secondaryShockwaveAlpha, 0f, Mathf.SmoothStep(0f, 1f, progress));
+                renderer.color = color;
+            }
+        }
     }
 }

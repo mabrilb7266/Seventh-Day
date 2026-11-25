@@ -63,7 +63,7 @@ public class GameplayHudController : MonoBehaviour
     private void UpdateResourceTexts(double points, double perSecond)
     {
         if (pointsText != null)
-            pointsText.text = $"Esencia: {ResourceManager.FormatNumber(points)}";
+            pointsText.text = $"Essence: {ResourceManager.FormatNumber(points)}";
 
         if (perSecondText != null)
             perSecondText.text = $"+{ResourceManager.FormatNumber(perSecond)}/s";
