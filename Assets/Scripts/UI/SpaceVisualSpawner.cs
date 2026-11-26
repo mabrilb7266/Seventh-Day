@@ -11,14 +11,34 @@ public class SpaceVisualSpawner : MonoBehaviour
         public Sprite[] sprites;
         public Color[] tintPalette = new Color[]
         {
-            new Color(1.0f, 0.92f, 0.65f, 1f),
-            new Color(0.65f, 0.85f, 1.0f, 1f),
-            new Color(1.0f, 0.72f, 0.35f, 1f)
+            new Color(1.0f, 0.96f, 0.85f, 1f),
+            new Color(0.80f, 0.90f, 1.0f, 1f),
+            new Color(1.0f, 1.0f, 1.0f, 1f)
         };
+        [Header("Density & Spread")]
+        [Tooltip("Multiplies targetCount so each skill level populates a fuller starfield.")]
+        [Min(1)] public int objectsMultiplier = 8;
+        [Tooltip("Used as fallback area radius if camera bounds aren't available.")]
+        public float spawnRadius = 6f;
+        [Tooltip("Spread factor (0.1 to 1.0) across the visible camera area.")]
+        [Range(0.1f, 1f)] public float screenCoverage = 0.95f;
         public float minScale = 0.25f;
         public float maxScale = 0.55f;
-        public float spawnRadius = 3.2f;
-        public float orbitSpeed = 0.12f;
+
+        [Header("Centered / Fixed Placement")]
+        [Tooltip("If true, places the object at spaceCenter (+ centerOffset) instead of scattering across the background.")]
+        public bool centerInSpace = false;
+        [Tooltip("Offset applied when centerInSpace is enabled.")]
+        public Vector2 centerOffset = Vector2.zero;
+        [Tooltip("If true, ignores objectsMultiplier and uses targetCount directly (or caps to 1 when centerInSpace is active).")]
+        public bool exactCount = false;
+
+        [Header("Glow / Twinkle Effect")]
+        public float glowSpeed = 2.4f;
+        [Range(0f, 0.5f)] public float glowScaleAmount = 0.18f;
+        [Range(0f, 0.8f)] public float glowAlphaAmount = 0.35f;
+        [Tooltip("HDR brightness boost for URP Bloom (1 = normal, >1 = glows if Post-Processing/Bloom is active).")]
+        public float hdrGlowBoost = 1.35f;
         public int sortingOrder = 5;
     }
 
@@ -26,15 +46,26 @@ public class SpaceVisualSpawner : MonoBehaviour
     {
         public string groupId;
         public Transform transform;
-        public float orbitAngle;
-        public float orbitRadius;
-        public float orbitSpeed;
+        public SpriteRenderer renderer;
+        public Color baseColor;
         public float baseScale;
         public float pulseOffset;
+        public float glowSpeed;
+        public float glowScaleAmount;
+        public float glowAlphaAmount;
+        public float hdrGlowBoost;
+        public float spawnAnimTimer;
+        public float spawnAnimDuration;
     }
 
     [Header("References")]
     [SerializeField] private Transform spaceCenter;
+    [SerializeField] private Camera targetCamera;
+    [SerializeField] private bool fillCameraBackground = true;
+    [SerializeField] private float cameraMargin = 0.45f;
+    [SerializeField] private ParticleSystem onSpawnBurst;
+    [SerializeField] private int burstParticlesPerSpawn = 12;
+    [SerializeField] private float spawnPopDuration = 0.35f;
     [SerializeField] private List<VisualSpawnGroup> groups = new List<VisualSpawnGroup>();
 
     private readonly List<SpawnedSpaceObject> spawnedObjects = new List<SpawnedSpaceObject>();
@@ -44,6 +75,9 @@ public class SpaceVisualSpawner : MonoBehaviour
     {
         if (spaceCenter == null)
             spaceCenter = transform;
+
+        if (targetCamera == null)
+            targetCamera = Camera.main;
 
         Texture2D tex = new Texture2D(1, 1);
         tex.filterMode = FilterMode.Point;
@@ -59,23 +93,35 @@ public class SpaceVisualSpawner : MonoBehaviour
             SpawnedSpaceObject obj = spawnedObjects[i];
             if (obj.transform == null) continue;
 
-            obj.orbitAngle += obj.orbitSpeed * Time.deltaTime;
-            Vector3 center = spaceCenter != null ? spaceCenter.position : Vector3.zero;
-            Vector3 offset = new Vector3(
-                Mathf.Cos(obj.orbitAngle) * obj.orbitRadius,
-                Mathf.Sin(obj.orbitAngle) * obj.orbitRadius * 0.75f,
-                0f
-            );
-            obj.transform.position = center + offset;
+            // Entrada suave (pop-in)
+            obj.spawnAnimTimer += Time.unscaledDeltaTime;
+            float popT = Mathf.Clamp01(obj.spawnAnimTimer / Mathf.Max(0.01f, obj.spawnAnimDuration));
+            float popEase = 1f - Mathf.Pow(1f - popT, 3f);
 
-            float pulse = 1f + Mathf.Sin(Time.time * 2.2f + obj.pulseOffset) * 0.08f;
-            obj.transform.localScale = Vector3.one * (obj.baseScale * pulse);
+            // Onda de glow (0 en valle, 1 en pico)
+            float wave01 = (Mathf.Sin(Time.time * obj.glowSpeed + obj.pulseOffset) + 1f) * 0.5f;
+
+            // Pulso sutil de tamaño
+            float scaleMultiplier = 1f + (wave01 - 0.5f) * 2f * obj.glowScaleAmount;
+            obj.transform.localScale = Vector3.one * (obj.baseScale * popEase * scaleMultiplier);
+
+            // Pulso de brillo / alfa (y boost HDR opcional si usas Bloom en URP)
+            if (obj.renderer != null)
+            {
+                float alpha = Mathf.Clamp01(obj.baseColor.a * (1f - obj.glowAlphaAmount * (1f - wave01)));
+                float hdrMult = Mathf.Lerp(1f, Mathf.Max(1f, obj.hdrGlowBoost), wave01);
+
+                Color c = obj.baseColor * hdrMult;
+                c.a = alpha;
+                obj.renderer.color = c;
+            }
         }
     }
 
     public void SyncGroupCount(string groupId, int targetCount)
     {
-        targetCount = Mathf.Max(0, targetCount);
+        VisualSpawnGroup group = GetGroup(groupId);
+        int desiredTotal = GetDesiredTotal(group, targetCount);
 
         int currentCount = 0;
         for (int i = 0; i < spawnedObjects.Count; i++)
@@ -84,22 +130,42 @@ public class SpaceVisualSpawner : MonoBehaviour
                 currentCount++;
         }
 
-        if (currentCount == targetCount) return;
+        if (currentCount == desiredTotal) return;
 
-        if (currentCount > targetCount)
+        if (currentCount > desiredTotal)
         {
             ClearGroup(groupId);
             currentCount = 0;
         }
 
-        VisualSpawnGroup group = GetGroup(groupId);
         if (group == null) return;
 
-        while (currentCount < targetCount)
+        int addedCount = 0;
+        while (currentCount < desiredTotal)
         {
             SpawnSingle(group);
             currentCount++;
+            addedCount++;
         }
+
+        if (addedCount > 0 && onSpawnBurst != null && burstParticlesPerSpawn > 0)
+        {
+            Vector3 center = spaceCenter != null ? spaceCenter.position : transform.position;
+            onSpawnBurst.transform.position = center;
+            onSpawnBurst.Emit(burstParticlesPerSpawn * Mathf.Min(addedCount, 4));
+        }
+    }
+
+    private int GetDesiredTotal(VisualSpawnGroup group, int targetCount)
+    {
+        int safeTarget = Mathf.Max(0, targetCount);
+        if (group == null) return safeTarget;
+
+        if (group.centerInSpace)
+            return safeTarget > 0 ? 1 : 0;
+
+        int mult = group.exactCount ? 1 : Mathf.Max(1, group.objectsMultiplier);
+        return safeTarget * mult;
     }
 
     public void ClearAll()
@@ -135,42 +201,96 @@ public class SpaceVisualSpawner : MonoBehaviour
         return null;
     }
 
+    private Vector3 GetUniformBackgroundPosition(VisualSpawnGroup group, float zPos)
+    {
+        Vector3 center = spaceCenter != null ? spaceCenter.position : Vector3.zero;
+
+        if (group != null && group.centerInSpace)
+        {
+            return new Vector3(
+                center.x + group.centerOffset.x,
+                center.y + group.centerOffset.y,
+                zPos
+            );
+        }
+
+        if (targetCamera == null)
+            targetCamera = Camera.main;
+
+        if (fillCameraBackground && targetCamera != null)
+        {
+            float dist = Mathf.Abs(targetCamera.transform.position.z - zPos);
+            Vector3 bl = targetCamera.ViewportToWorldPoint(new Vector3(0f, 0f, dist));
+            Vector3 tr = targetCamera.ViewportToWorldPoint(new Vector3(1f, 1f, dist));
+
+            float minX = Mathf.Min(bl.x, tr.x) + cameraMargin;
+            float maxX = Mathf.Max(bl.x, tr.x) - cameraMargin;
+            float minY = Mathf.Min(bl.y, tr.y) + cameraMargin;
+            float maxY = Mathf.Max(bl.y, tr.y) - cameraMargin;
+
+            float centerX = (minX + maxX) * 0.5f;
+            float centerY = (minY + maxY) * 0.5f;
+            float halfW = Mathf.Max(0.1f, (maxX - minX) * 0.5f * group.screenCoverage);
+            float halfH = Mathf.Max(0.1f, (maxY - minY) * 0.5f * group.screenCoverage);
+
+            return new Vector3(
+                Random.Range(centerX - halfW, centerX + halfW),
+                Random.Range(centerY - halfH, centerY + halfH),
+                zPos
+            );
+        }
+
+        float radius = Mathf.Max(0.5f, group.spawnRadius) * group.screenCoverage;
+        return new Vector3(
+            center.x + Random.Range(-radius, radius),
+            center.y + Random.Range(-radius, radius),
+            zPos
+        );
+    }
+
     private void SpawnSingle(VisualSpawnGroup group)
     {
-        GameObject go = new GameObject($"SpaceVisual_{group.groupId}");
+        GameObject go = new GameObject($"SpaceStar_{group.groupId}");
         go.transform.SetParent(transform);
 
         SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
-        if (group.sprites != null && group.sprites.Length > 0)
+        if (group.sprites != null && group.sprites.Length > 0 && group.sprites[0] != null)
             sr.sprite = group.sprites[Random.Range(0, group.sprites.Length)];
         else
             sr.sprite = fallbackPixelSprite;
 
-        if (group.tintPalette != null && group.tintPalette.Length > 0)
-            sr.color = group.tintPalette[Random.Range(0, group.tintPalette.Length)];
-        else
-            sr.color = Color.white;
+        Color chosenColor = (group.tintPalette != null && group.tintPalette.Length > 0)
+            ? group.tintPalette[Random.Range(0, group.tintPalette.Length)]
+            : Color.white;
 
         sr.sortingOrder = group.sortingOrder;
+        sr.color = chosenColor;
 
-        float radius = Random.Range(0.6f, Mathf.Max(0.7f, group.spawnRadius));
-        float angle = Random.Range(0f, Mathf.PI * 2f);
-        float scale = Random.Range(group.minScale, group.maxScale);
-        float speed = group.orbitSpeed * Random.Range(0.7f, 1.35f) * (Random.value < 0.5f ? -1f : 1f);
+        float zPos = spaceCenter != null ? spaceCenter.position.z : 0f;
+        Vector3 pos = GetUniformBackgroundPosition(group, zPos);
+        float scale = group.centerInSpace
+            ? group.maxScale
+            : Random.Range(group.minScale, group.maxScale);
 
-        Vector3 center = spaceCenter != null ? spaceCenter.position : Vector3.zero;
-        go.transform.position = center + new Vector3(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius * 0.75f, 0f);
-        go.transform.localScale = Vector3.one * scale;
+        go.transform.position = pos;
+        go.transform.localScale = Vector3.zero;
 
         spawnedObjects.Add(new SpawnedSpaceObject
         {
             groupId = group.groupId,
             transform = go.transform,
-            orbitAngle = angle,
-            orbitRadius = radius,
-            orbitSpeed = speed,
+            renderer = sr,
+            baseColor = chosenColor,
             baseScale = scale,
-            pulseOffset = Random.Range(0f, Mathf.PI * 2f)
+            pulseOffset = Random.Range(0f, Mathf.PI * 2f),
+            glowSpeed = group.centerInSpace
+                ? Mathf.Max(0.2f, group.glowSpeed)
+                : Mathf.Max(0.2f, group.glowSpeed * Random.Range(0.75f, 1.35f)),
+            glowScaleAmount = group.glowScaleAmount,
+            glowAlphaAmount = group.glowAlphaAmount,
+            hdrGlowBoost = group.hdrGlowBoost,
+            spawnAnimTimer = 0f,
+            spawnAnimDuration = Mathf.Max(0.05f, spawnPopDuration)
         });
     }
 }

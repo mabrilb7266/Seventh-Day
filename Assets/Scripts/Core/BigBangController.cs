@@ -646,8 +646,4 @@ public class BigBangController : MonoBehaviour
             }
         }
     }
-<<<<<<< HEAD
 }
-=======
-}
->>>>>>> 786497b5e7bcc27bd53c93af0a1f295d1f1d5033
