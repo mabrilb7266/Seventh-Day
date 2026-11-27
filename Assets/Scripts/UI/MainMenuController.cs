@@ -24,6 +24,9 @@ public class MainMenuController : MonoBehaviour
     [SerializeField] private IntroSequence introSequence;
     [SerializeField] private BigBangController bigBangController;
 
+    [Header("Visuales de Gameplay / Espacio")]
+    [SerializeField] private GameObject[] gameplayVisualRoots;
+
     public GameSaveData CurrentSave { get; private set; }
     public event Action<GameSaveData> OnGameplayStarted;
 
@@ -81,11 +84,23 @@ public class MainMenuController : MonoBehaviour
             deleteSaveButton.onClick.AddListener(DeleteSavedGame);
     }
 
+    private void SetGameplayVisualsActive(bool active)
+    {
+        if (gameplayVisualRoots == null) return;
+        for (int i = 0; i < gameplayVisualRoots.Length; i++)
+        {
+            if (gameplayVisualRoots[i] != null)
+                gameplayVisualRoots[i].SetActive(active);
+        }
+    }
+
     public void ShowMainMenu()
     {
         if (mainMenuPanel != null) mainMenuPanel.SetActive(true);
         if (optionsPanel != null) optionsPanel.SetActive(false);
         if (gameplayHudPanel != null) gameplayHudPanel.SetActive(false);
+
+        SetGameplayVisualsActive(false);
 
         if (introSequence != null)
             introSequence.StopAndHideIntro();
@@ -125,6 +140,8 @@ public class MainMenuController : MonoBehaviour
         if (mainMenuPanel != null) mainMenuPanel.SetActive(false);
         if (optionsPanel != null) optionsPanel.SetActive(false);
         if (gameplayHudPanel != null) gameplayHudPanel.SetActive(false);
+
+        SetGameplayVisualsActive(false);
 
         if (bigBangController != null)
             bigBangController.PrepareIntroForNewGame();
@@ -177,6 +194,8 @@ public class MainMenuController : MonoBehaviour
     {
         if (gameplayHudPanel != null)
             gameplayHudPanel.SetActive(true);
+
+        SetGameplayVisualsActive(true);
 
         OnGameplayStarted?.Invoke(CurrentSave);
     }

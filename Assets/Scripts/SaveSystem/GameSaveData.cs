@@ -6,6 +6,7 @@ using UnityEngine;
 [Serializable]
 public class GameSaveData
 {
+    public WorldState firstWorld;
     public List<SkillLevelEntry> skillLevels = new List<SkillLevelEntry>();
     public bool bigBangCompleted = false;
     public double beliefPoints = 0.0;

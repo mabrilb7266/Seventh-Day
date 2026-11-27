@@ -28,7 +28,7 @@ MonoBehaviour:
     description: Widens mote tracking radius and slightly increases the mote spawn
       rate
     maxLevel: 5
-    baseCost: 5
+    baseCost: 1
     costMultiplier: 1.55
     prerequisiteId: 
     graphPosition: {x: -460, y: 0}
@@ -46,7 +46,7 @@ MonoBehaviour:
     title: Stellar Core
     description: Speeds up condensation and generates passive Essence/s
     maxLevel: 4
-    baseCost: 20
+    baseCost: 1
     costMultiplier: 1.65
     prerequisiteId: starlight_conduit
     graphPosition: {x: -140, y: 150}
@@ -64,7 +64,7 @@ MonoBehaviour:
     title: Astral Resonance
     description: Boosts Essence gained per condensed mote and expands reach
     maxLevel: 5
-    baseCost: 25
+    baseCost: 1
     costMultiplier: 1.7
     prerequisiteId: starlight_conduit
     graphPosition: {x: -140, y: -150}
@@ -82,7 +82,7 @@ MonoBehaviour:
     title: Nova Ignition
     description: Accelerates condensation sharply and strengthens Essence/s
     maxLevel: 3
-    baseCost: 45
+    baseCost: 1
     costMultiplier: 1.8
     prerequisiteId: stellar_core
     graphPosition: {x: 220, y: 170}
@@ -100,7 +100,7 @@ MonoBehaviour:
     title: World Seed
     description: Shapes the first world, boosts mote Essence, and unlocks World
     maxLevel: 2
-    baseCost: 150
+    baseCost: 1
     costMultiplier: 1.85
     prerequisiteId: stellar_core
     graphPosition: {x: 220, y: -150}
