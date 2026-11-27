@@ -220,6 +220,8 @@ public class WorldManager : MonoBehaviour
             activeWorld = saveData.firstWorld;
             activeWorld.isUnlocked = true;
             activeWorld.EnsureValidStructure();
+            OnWorldCreated?.Invoke(activeWorld);
+            WorldEvents.PublishWorldCreated(activeWorld);
         }
 
         EvaluateWorldCreationIfNeeded(saveIfCreated: true);
@@ -273,7 +275,7 @@ public class WorldManager : MonoBehaviour
                 worldSeed = GenerateSeed(saveData),
                 isUnlocked = true,
                 isCreated = true,
-                creationTime = Time.realtimeSinceStartupAsDouble,
+                creationTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
                 difficultyLevel = Mathf.Max(1, defaultDifficultyLevel),
                 currentEra = new WorldEraState
                 {

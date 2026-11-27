@@ -8713,7 +8713,7 @@ MonoBehaviour:
   skillTreeManager: {fileID: 353294135}
   resourceManager: {fileID: 723549847}
   worldSeedSkillId: world_seed
-  requiredWorldSeedLevel: 2
+  requiredWorldSeedLevel: 1
   defaultWorldName: First World
   defaultDifficultyLevel: 1
   simulationConfig:

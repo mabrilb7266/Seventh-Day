@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
-public class WorldViewUI : MonoBehaviour
+public class WorldStatsUI : MonoBehaviour
 {
     [Serializable]
     public class WorldStatRowBinding
