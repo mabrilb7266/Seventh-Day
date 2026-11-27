@@ -123,53 +123,147 @@ public class WorldManager : MonoBehaviour
 
     public void RecalculateRates()
     {
-        if (!HasActiveWorld || activeWorld.stats == null) return;
+        if (!HasActiveWorld || activeWorld.stats == null)
+            return;
+
         if (simulationConfig == null)
             simulationConfig = new WorldSimulationConfig();
 
-        WorldStatEntry water = activeWorld.stats.GetStat(WorldStats.Water);
-        WorldStatEntry oxygen = activeWorld.stats.GetStat(WorldStats.Oxygen);
-        WorldStatEntry carbon = activeWorld.stats.GetStat(WorldStats.Carbon);
-        WorldStatEntry biomass = activeWorld.stats.GetStat(WorldStats.Biomass);
-        WorldStatEntry stability = activeWorld.stats.GetStat(WorldStats.Stability);
+        WorldStatEntry water =
+            activeWorld.stats.GetStat(WorldStats.Water);
 
-        float wVal = water != null ? water.currentValue : 0f;
-        float oVal = oxygen != null ? oxygen.currentValue : 0f;
-        float cVal = carbon != null ? carbon.currentValue : 0f;
-        float bVal = biomass != null ? biomass.currentValue : 0f;
-        float sVal = stability != null ? stability.currentValue : 0f;
+        WorldStatEntry oxygen =
+            activeWorld.stats.GetStat(WorldStats.Oxygen);
+
+        WorldStatEntry carbon =
+            activeWorld.stats.GetStat(WorldStats.Carbon);
+
+        WorldStatEntry biomass =
+            activeWorld.stats.GetStat(WorldStats.Biomass);
+
+        WorldStatEntry stability =
+            activeWorld.stats.GetStat(WorldStats.Stability);
+
+        /*
+- World Seed only creates the world.
+- It does not generate or consume resources.
+         *
+- The simulation begins after the player buys
+- the first skill from the World tree.
+         */
+        if (!HasPurchasedWorldSkill())
+        {
+            ClearAllRates(water, oxygen, carbon, biomass, stability);
+            return;
+        }
+
+        float waterValue =
+            water != null ? water.currentValue : 0f;
+
+        float oxygenValue =
+            oxygen != null ? oxygen.currentValue : 0f;
+
+        float carbonValue =
+            carbon != null ? carbon.currentValue : 0f;
+
+        float biomassValue =
+            biomass != null ? biomass.currentValue : 0f;
+
+        float stabilityValue =
+            stability != null ? stability.currentValue : 0f;
 
         if (water != null)
         {
-            water.productionPerSecond = Mathf.Max(0f, simulationConfig.waterBaseProduction);
-            water.consumptionPerSecond = Mathf.Max(0f, bVal * simulationConfig.waterBiomassConsumption);
+            water.productionPerSecond =
+                Mathf.Max(
+                    0f,
+                    simulationConfig.waterBaseProduction
+                );
+
+            water.consumptionPerSecond =
+                Mathf.Max(
+                    0f,
+                    biomassValue *
+                    simulationConfig.waterBiomassConsumption
+                );
         }
 
         if (oxygen != null)
         {
-            oxygen.productionPerSecond = Mathf.Max(0f, simulationConfig.oxygenBaseProduction + bVal * simulationConfig.oxygenBiomassProduction);
-            oxygen.consumptionPerSecond = Mathf.Max(0f, bVal * simulationConfig.oxygenPopulationConsumption);
+            oxygen.productionPerSecond =
+                Mathf.Max(
+                    0f,
+                    simulationConfig.oxygenBaseProduction +
+                    biomassValue *
+                    simulationConfig.oxygenBiomassProduction
+                );
+
+            oxygen.consumptionPerSecond =
+                Mathf.Max(
+                    0f,
+                    biomassValue *
+                    simulationConfig.oxygenPopulationConsumption
+                );
         }
 
         if (carbon != null)
         {
-            carbon.productionPerSecond = Mathf.Max(0f, simulationConfig.carbonBaseProduction);
-            carbon.consumptionPerSecond = Mathf.Max(0f, bVal * simulationConfig.carbonBiomassConsumption + simulationConfig.carbonTechnologyConsumption);
+            carbon.productionPerSecond =
+                Mathf.Max(
+                    0f,
+                    simulationConfig.carbonBaseProduction
+                );
+
+            carbon.consumptionPerSecond =
+                Mathf.Max(
+                    0f,
+                    biomassValue *
+                    simulationConfig.carbonBiomassConsumption +
+                    simulationConfig.carbonTechnologyConsumption
+                );
         }
 
         if (biomass != null)
         {
-            float growth = wVal * oVal * cVal * sVal * simulationConfig.biomassGrowthRate;
-            biomass.productionPerSecond = Mathf.Max(0f, growth);
-            biomass.consumptionPerSecond = Mathf.Max(0f, simulationConfig.biomassBaseConsumption);
+            float growth =
+                waterValue *
+                oxygenValue *
+                carbonValue *
+                stabilityValue *
+                simulationConfig.biomassGrowthRate;
+
+            biomass.productionPerSecond =
+                Mathf.Max(0f, growth);
+
+            biomass.consumptionPerSecond =
+                Mathf.Max(
+                    0f,
+                    simulationConfig.biomassBaseConsumption
+                );
         }
 
         if (stability != null)
         {
-            float stProd = Mathf.Max(0f, simulationConfig.stabilityBaseProduction + simulationConfig.stabilityBonuses);
-            float stCons = Mathf.Max(0f, simulationConfig.stabilityDecayRate + simulationConfig.stabilityCarbonPollutionFactor + simulationConfig.stabilityDisasterPressure);
-            stability.productionPerSecond = stProd;
-            stability.consumptionPerSecond = stCons;
+            float stabilityProduction =
+                Mathf.Max(
+                    0f,
+                    simulationConfig.stabilityBaseProduction +
+                    simulationConfig.stabilityBonuses
+                );
+
+            float stabilityConsumption =
+                Mathf.Max(
+                    0f,
+                    simulationConfig.stabilityDecayRate +
+                    simulationConfig.stabilityCarbonPollutionFactor +
+                    simulationConfig.stabilityDisasterPressure
+                );
+
+            stability.productionPerSecond =
+                stabilityProduction;
+
+            stability.consumptionPerSecond =
+                stabilityConsumption;
         }
     }
 
@@ -325,5 +419,61 @@ public class WorldManager : MonoBehaviour
     private GameSaveData GetCurrentSave()
     {
         return mainMenuController != null ? mainMenuController.CurrentSave : null;
+    }
+
+    private bool HasPurchasedWorldSkill()
+    {
+        if (skillTreeManager == null)
+            return false;
+
+        IReadOnlyList<SkillTreeManager.SkillNodeData> skills =
+            skillTreeManager.Skills;
+
+        if (skills == null)
+            return false;
+
+        foreach (SkillTreeManager.SkillNodeData skill in skills)
+        {
+            if (skill == null)
+                continue;
+
+            if (string.IsNullOrWhiteSpace(skill.treeId))
+                continue;
+
+            if (!skill.treeId.Equals(
+                    "world",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (skillTreeManager.GetLevel(skill.id) > 0)
+                return true;
+        }
+
+        return false;
+    }
+
+    private void ClearAllRates(
+        WorldStatEntry water,
+        WorldStatEntry oxygen,
+        WorldStatEntry carbon,
+        WorldStatEntry biomass,
+        WorldStatEntry stability)
+    {
+        ClearRate(water);
+        ClearRate(oxygen);
+        ClearRate(carbon);
+        ClearRate(biomass);
+        ClearRate(stability);
+    }
+
+    private void ClearRate(WorldStatEntry stat)
+    {
+        if (stat == null)
+            return;
+
+        stat.productionPerSecond = 0f;
+        stat.consumptionPerSecond = 0f;
     }
 }

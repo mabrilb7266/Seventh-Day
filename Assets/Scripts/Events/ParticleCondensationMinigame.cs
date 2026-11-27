@@ -65,11 +65,21 @@ public class ParticleCondensationMinigame : MonoBehaviour
         // Opcional: sube un poco el máximo de motas simultáneas según el bonus
         maxActiveMotes = Mathf.Max(baseMaxActiveMotes, Mathf.RoundToInt(baseMaxActiveMotes * (1f + clampedBonus * 0.5f)));
     }
-    [SerializeField] private float cameraEdgeMargin = 0.35f;
-    [Header("Referencias")]
+    [Header("References")]
     [SerializeField] private ResourceManager resourceManager;
+    [Tooltip("Fraction of the outer field used as the attraction core.")]
+    [SerializeField]
+    [Range(0.25f, 0.85f)]
+    private float attractionRadiusRatio = 0.55f;
+
+    [Tooltip("Strength of the pull inside the attraction core.")]
+    [SerializeField]
+    private float attractionStrength = 3.5f;
     [SerializeField] private MainMenuController mainMenuController;
+
     [SerializeField] private Camera targetCamera;
+    [SerializeField] private float cameraEdgeMargin = 0.35f;
+    [SerializeField] private DivineFieldVisual divineFieldVisual;
     [SerializeField] private Sprite moteSprite;
     [Tooltip("Opcional: prefab o ParticleSystem que sigue a cada mota mientras esta activa")]
     [SerializeField] private ParticleSystem moteParticlePrefab;
@@ -124,6 +134,13 @@ public class ParticleCondensationMinigame : MonoBehaviour
     private bool isRunning = false;
     private float spawnTimer = 0f;
     private int condensedCount = 0;
+
+    [Header("Divine Combo")]
+    [SerializeField] private float comboWindow = 3.5f;
+    [SerializeField] private float comboRewardMultiplier = 0.25f;
+
+    private int comboCount = 0;
+    private float comboTimer = 0f;
     private Vector3 ClampPositionToCamera(Vector3 worldPos)
     {
         if (targetCamera == null)
@@ -154,6 +171,14 @@ public class ParticleCondensationMinigame : MonoBehaviour
         if (targetCamera == null)
             targetCamera = Camera.main;
 
+        if (divineFieldVisual != null)
+        {
+            divineFieldVisual.SetFieldRadii(
+                trackRadius,
+                AttractionRadius
+            );
+        }
+
         Texture2D tex = new Texture2D(1, 1);
         tex.SetPixel(0, 0, Color.white);
         tex.Apply();
@@ -163,7 +188,13 @@ public class ParticleCondensationMinigame : MonoBehaviour
         pos.z = 0f;
         transform.position = pos;
     }
-
+    private float AttractionRadius
+    {
+        get
+        {
+            return trackRadius * attractionRadiusRatio;
+        }
+    }
     private void OnEnable()
     {
         if (mainMenuController != null)
@@ -193,6 +224,17 @@ public class ParticleCondensationMinigame : MonoBehaviour
 
         isRunning = true;
         spawnTimer = spawnInterval * 0.5f;
+
+        condensedCount = 0;
+        comboCount = 0;
+        comboTimer = 0f;
+        comboTimer = 0f;
+
+        if (divineFieldVisual != null)
+        {
+            divineFieldVisual.SetCombo(0);
+            divineFieldVisual.SetFieldActive(false);
+        }
     }
 
     public void StopMinigame()
@@ -203,7 +245,18 @@ public class ParticleCondensationMinigame : MonoBehaviour
         {
             ReturnMoteToPool(activeMotes[i]);
         }
+
         activeMotes.Clear();
+
+        condensedCount = 0;
+        comboCount = 0;
+        comboTimer = 0f;
+
+        if (divineFieldVisual != null)
+        {
+            divineFieldVisual.SetCombo(0);
+            divineFieldVisual.SetFieldActive(false);
+        }
     }
 
     public void SetAttractionBonus(float bonusRadius)
@@ -211,7 +264,19 @@ public class ParticleCondensationMinigame : MonoBehaviour
         if (baseTrackRadius < 0f)
             baseTrackRadius = trackRadius;
 
-        trackRadius = Mathf.Max(0.25f, baseTrackRadius + Mathf.Max(0f, bonusRadius));
+        trackRadius =
+            Mathf.Max(
+                0.25f,
+                baseTrackRadius + Mathf.Max(0f, bonusRadius)
+            );
+
+        if (divineFieldVisual != null)
+        {
+            divineFieldVisual.SetFieldRadii(
+                trackRadius,
+                AttractionRadius
+            );
+        }
     }
 
     private void Update()
@@ -228,9 +293,40 @@ public class ParticleCondensationMinigame : MonoBehaviour
             SpawnMote();
         }
 
-        bool isHoldingClick = Mouse.current != null && Mouse.current.leftButton.isPressed;
-        bool hasPointerInput = Mouse.current != null && (!requireHoldClick || isHoldingClick);
-        Vector3 cursorWorldPos = GetCursorWorldPosition();
+        bool isHoldingClick =
+    Mouse.current != null &&
+    Mouse.current.leftButton.isPressed;
+
+        bool hasPointerInput =
+            Mouse.current != null &&
+            (!requireHoldClick || isHoldingClick);
+
+        Vector3 cursorWorldPos =
+            GetCursorWorldPosition();
+
+        if (divineFieldVisual != null)
+        {
+            divineFieldVisual.SetFieldActive(
+                hasPointerInput
+            );
+
+            divineFieldVisual.SetCombo(
+                comboCount
+            );
+        }
+
+        if (comboCount > 0)
+        {
+            comboTimer -= Time.deltaTime;
+
+            if (comboTimer <= 0f)
+            {
+                comboCount = 0;
+
+                if (divineFieldVisual != null)
+                    divineFieldVisual.SetCombo(0);
+            }
+        }
 
         for (int i = activeMotes.Count - 1; i >= 0; i--)
         {
@@ -248,30 +344,99 @@ public class ParticleCondensationMinigame : MonoBehaviour
             fromCursor.z = 0f;
             float distance = fromCursor.magnitude;
 
-            bool isNearCursor = hasPointerInput && distance <= trackRadius;
+            bool insideCondensationZone =
+    hasPointerInput &&
+    distance <= trackRadius;
 
-            if (isNearCursor)
+            bool insideAttractionCore =
+                insideCondensationZone &&
+                distance <= AttractionRadius;
+
+            if (insideCondensationZone)
             {
                 mote.isBeingTracked = true;
 
-                // Cambiar direccion de movimiento de resistencia periodicamente
                 mote.moveChangeTimer -= Time.deltaTime;
+
                 if (mote.moveChangeTimer <= 0f)
                 {
-                    mote.moveChangeTimer = directionChangeInterval * Random.Range(0.75f, 1.3f);
-                    float randomTurn = Random.Range(-2.4f, 2.4f);
+                    mote.moveChangeTimer =
+                        directionChangeInterval *
+                        Random.Range(0.75f, 1.3f);
+
+                    float randomTurn =
+                        Random.Range(-2.4f, 2.4f);
+
                     mote.moveAngle += randomTurn;
                 }
 
-                Vector3 fleeDir = new Vector3(Mathf.Cos(mote.moveAngle), Mathf.Sin(mote.moveAngle), 0f);
-                Vector3 awayFromCursorDir = distance > 0.001f ? fromCursor / distance : fleeDir;
+                Vector3 fleeDir = new Vector3(
+                    Mathf.Cos(mote.moveAngle),
+                    Mathf.Sin(mote.moveAngle),
+                    0f
+                );
 
-                float speedScale = Mathf.Lerp(0.85f, 1.35f, mote.condenseProgress);
-                Vector3 velocity = fleeDir * (evasiveSpeed * speedScale) + awayFromCursorDir * pushAwayFromCursor;
-                mote.transform.position += velocity * Time.deltaTime;
+                Vector3 awayFromCursorDir =
+                    distance > 0.001f
+                        ? fromCursor / distance
+                        : fleeDir;
 
-                // Al ir sin click, basta con que el cursor siga cerca dentro del radio para cargar
-                mote.condenseProgress += Time.deltaTime / Mathf.Max(0.05f, condenseHoldTime);
+                float speedScale =
+                    Mathf.Lerp(
+                        0.85f,
+                        1.35f,
+                        mote.condenseProgress
+                    );
+
+                Vector3 resistanceVelocity =
+                    fleeDir *
+                    (evasiveSpeed * speedScale) +
+                    awayFromCursorDir *
+                    pushAwayFromCursor;
+
+                if (insideAttractionCore)
+                {
+                    Vector3 towardCursorDirection =
+                        distance > 0.001f
+                            ? -fromCursor / distance
+                            : Vector3.zero;
+
+                    float coreDistanceRatio =
+                        AttractionRadius > 0.001f
+                            ? Mathf.Clamp01(
+                                distance / AttractionRadius
+                            )
+                            : 0f;
+
+                    float pullStrength =
+                        Mathf.Lerp(
+                            attractionStrength,
+                            attractionStrength * 0.35f,
+                            coreDistanceRatio
+                        );
+
+                    Vector3 attractionVelocity =
+                        towardCursorDirection *
+                        pullStrength;
+
+                    mote.transform.position +=
+                        (resistanceVelocity * 0.25f +
+                         attractionVelocity) *
+                        Time.deltaTime;
+                }
+                else
+                {
+                    mote.transform.position +=
+                        resistanceVelocity *
+                        Time.deltaTime;
+                }
+
+                mote.condenseProgress +=
+                    Time.deltaTime /
+                    Mathf.Max(
+                        0.05f,
+                        condenseHoldTime
+                    );
 
                 if (mote.condenseProgress >= 1f)
                 {
@@ -284,13 +449,38 @@ public class ParticleCondensationMinigame : MonoBehaviour
             else
             {
                 mote.isBeingTracked = false;
-                mote.condenseProgress = Mathf.Max(0f, mote.condenseProgress - progressDecaySpeed * Time.deltaTime);
 
-                float driftAngle = Mathf.PerlinNoise(mote.transform.position.x * 0.7f, Time.time * 0.45f) * Mathf.PI * 2f;
-                mote.transform.position = ClampPositionToCamera(mote.transform.position);
-                Vector3 drift = new Vector3(Mathf.Cos(driftAngle), Mathf.Sin(driftAngle), 0f) * 0.3f;
-                mote.transform.position += drift * Time.deltaTime;
+                mote.condenseProgress =
+                    Mathf.Max(
+                        0f,
+                        mote.condenseProgress -
+                        progressDecaySpeed *
+                        Time.deltaTime
+                    );
+
+                float driftAngle =
+                    Mathf.PerlinNoise(
+                        mote.transform.position.x * 0.7f,
+                        Time.time * 0.45f
+                    ) *
+                    Mathf.PI *
+                    2f;
+
+                mote.transform.position =
+                    ClampPositionToCamera(
+                        mote.transform.position
+                    );
+
+                Vector3 drift = new Vector3(
+                    Mathf.Cos(driftAngle),
+                    Mathf.Sin(driftAngle),
+                    0f
+                ) * 0.3f;
+
+                mote.transform.position +=
+                    drift * Time.deltaTime;
             }
+           
 
             float lifeRatio = Mathf.Clamp01(mote.age / mote.lifetime);
             float alpha = lifeRatio < 0.75f ? 1f : Mathf.Lerp(1f, 0f, (lifeRatio - 0.75f) / 0.25f);
@@ -386,12 +576,38 @@ public class ParticleCondensationMinigame : MonoBehaviour
     {
         condensedCount++;
 
-        if (condensedCount >= motesPerEssence)
+        comboCount++;
+        comboTimer = comboWindow;
+
+        if (divineFieldVisual != null)
         {
-            condensedCount = 0;
-            if (resourceManager != null)
-                resourceManager.AddEssence(essenceReward);
+            divineFieldVisual.SetCombo(comboCount);
+            divineFieldVisual.Pulse();
         }
+
+        if (condensedCount < motesPerEssence)
+            return;
+
+        condensedCount = 0;
+
+        float comboMultiplier =
+            1f +
+            Mathf.Max(0, comboCount - 1) *
+            comboRewardMultiplier;
+
+        double finalReward =
+            essenceReward *
+            comboMultiplier;
+
+        if (resourceManager != null)
+            resourceManager.AddEssence(finalReward);
+
+        Debug.Log(
+            "ESSENCE BURST +" +
+            finalReward.ToString("0.##") +
+            " | DIVINE FOCUS x" +
+            comboCount
+        );
     }
 
     private Vector3 GetCursorWorldPosition()
