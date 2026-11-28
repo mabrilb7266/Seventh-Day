@@ -33,6 +33,8 @@ public class SkillTreeCatalogSO : ScriptableObject
         public Vector2 graphPosition;
 
         [Header("Per-Level Gameplay Effects")]
+        
+        
         public float trackRadiusBonusPerLevel = 0.05f;
         public float condenseSpeedBonusPerLevel = 0.12f;
         public double passiveEssencePerLevel = 0.25;
@@ -46,6 +48,11 @@ public class SkillTreeCatalogSO : ScriptableObject
         public int visualObjectsPerLevel = 2;
         [Tooltip("Bonus por nivel para el spawn de motas (ej: 0.15 = +15% o +0.15 segun como lo uses en el minijuego)")]
         public float moteSpawnBonusPerLevel = 0f;
+        [Tooltip("0 = no sobreescribe. Pon 2 o 1 para exigir ese numero de motas al tener nivel >= 1")]
+        public int overrideRequiredMotes = 0;
+
+        [Tooltip("Opcional: reduce motas necesarias por nivel (ej: 1 baja de 3 a 2)")]
+        public int motesRequiredReductionPerLevel = 0;
     }
 
     [Header("Tabs")]

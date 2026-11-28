@@ -8,11 +8,12 @@ public class DivineFieldVisual : MonoBehaviour
 
     [Header("Field Appearance")]
     [SerializeField] private float fieldRadius = 0.95f;
-    [SerializeField]
-    [Range(0.25f, 0.85f)]
+
+    [SerializeField, Range(0.25f, 0.85f)]
     private float attractionRadiusRatio = 0.55f;
 
     private float attractionRadius;
+
     [SerializeField] private int circleSegments = 48;
     [SerializeField] private float lineWidth = 0.025f;
 
@@ -28,11 +29,16 @@ public class DivineFieldVisual : MonoBehaviour
     private Color comboColor =
         new Color(1f, 0.65f, 0.2f, 0.9f);
 
+    [SerializeField]
+    private Color readyColor =
+        new Color(1f, 0.9f, 0.3f, 1f);
+
     [Header("Animation")]
     [SerializeField] private float followSmoothness = 18f;
     [SerializeField] private float pulseSpeed = 7f;
     [SerializeField] private float pulseAmount = 0.08f;
     [SerializeField] private float comboScalePerLevel = 0.035f;
+    [SerializeField] private float gatheredCoreScale = 0.12f;
 
     private LineRenderer outerRing;
     private LineRenderer innerRing;
@@ -40,7 +46,8 @@ public class DivineFieldVisual : MonoBehaviour
     private bool fieldActive;
     private float pulseTimer;
     private int comboCount;
-
+    private int matterGathered;
+    private int matterRequired = 3;
     private Vector3 targetPosition;
     private bool hasTargetPosition;
 
@@ -50,8 +57,11 @@ public class DivineFieldVisual : MonoBehaviour
             targetCamera = Camera.main;
 
         CreateRings();
+
         attractionRadius =
-    fieldRadius * attractionRadiusRatio;
+            fieldRadius *
+            attractionRadiusRatio;
+
         gameObject.SetActive(false);
     }
 
@@ -64,25 +74,58 @@ public class DivineFieldVisual : MonoBehaviour
         UpdatePosition();
         UpdateVisuals();
     }
+
     public void SetFieldRadius(float radius)
     {
-        fieldRadius = Mathf.Max(0.25f, radius);
+        fieldRadius =
+            Mathf.Max(
+                0.25f,
+                radius
+            );
 
         attractionRadius =
-            fieldRadius * attractionRadiusRatio;
+            fieldRadius *
+            attractionRadiusRatio;
     }
 
     public void SetFieldRadii(
         float outerRadius,
-        float innerRadius)
+        float innerRadius
+    )
     {
-        fieldRadius = Mathf.Max(0.25f, outerRadius);
-        attractionRadius = Mathf.Clamp(
-            innerRadius,
-            0.1f,
-            fieldRadius
-        );
+        fieldRadius =
+            Mathf.Max(
+                0.25f,
+                outerRadius
+            );
+
+        attractionRadius =
+            Mathf.Clamp(
+                innerRadius,
+                0.1f,
+                fieldRadius
+            );
     }
+
+    public void SetCoreProgress(
+        int gathered,
+        int required
+    )
+    {
+        matterRequired =
+            Mathf.Max(
+                1,
+                required
+            );
+
+        matterGathered =
+            Mathf.Clamp(
+                gathered,
+                0,
+                matterRequired
+            );
+    }
+
     public void SetFieldActive(bool active)
     {
         fieldActive = active;
@@ -106,7 +149,11 @@ public class DivineFieldVisual : MonoBehaviour
 
     public void SetCombo(int combo)
     {
-        comboCount = Mathf.Max(0, combo);
+        comboCount =
+            Mathf.Max(
+                0,
+                combo
+            );
     }
 
     public void Pulse()
@@ -134,16 +181,21 @@ public class DivineFieldVisual : MonoBehaviour
                 transform.position.z
             );
 
-        Vector3 screenPosition = new Vector3(
-            mousePosition.x,
-            mousePosition.y,
-            distanceFromCamera
-        );
+        Vector3 screenPosition =
+            new Vector3(
+                mousePosition.x,
+                mousePosition.y,
+                distanceFromCamera
+            );
 
         targetPosition =
-            targetCamera.ScreenToWorldPoint(screenPosition);
+            targetCamera.ScreenToWorldPoint(
+                screenPosition
+            );
 
-        targetPosition.z = transform.position.z;
+        targetPosition.z =
+            transform.position.z;
+
         hasTargetPosition = true;
     }
 
@@ -154,83 +206,165 @@ public class DivineFieldVisual : MonoBehaviour
 
         float blend =
             1f -
-            Mathf.Exp(-followSmoothness * Time.deltaTime);
+            Mathf.Exp(
+                -followSmoothness *
+                Time.deltaTime
+            );
 
-        transform.position = Vector3.Lerp(
-            transform.position,
-            targetPosition,
-            blend
-        );
+        transform.position =
+            Vector3.Lerp(
+                transform.position,
+                targetPosition,
+                blend
+            );
     }
 
     private void UpdateVisuals()
     {
-        pulseTimer = Mathf.Max(
-            0f,
-            pulseTimer - Time.deltaTime * pulseSpeed
-        );
+        pulseTimer =
+            Mathf.Max(
+                0f,
+                pulseTimer -
+                Time.deltaTime *
+                pulseSpeed
+            );
 
-        float pulse =
-            Mathf.Sin(Time.time * pulseSpeed) *
+        float idlePulse =
+            Mathf.Sin(
+                Time.time *
+                pulseSpeed
+            ) *
             pulseAmount;
 
         float activePulse =
-            pulseTimer * pulseAmount * 2f;
+            pulseTimer *
+            pulseAmount *
+            2f;
 
         float comboScale =
-            1f + comboCount * comboScalePerLevel;
+            1f +
+            comboCount *
+            comboScalePerLevel;
 
-        float radius =
+        float outerRadius =
             fieldRadius *
             comboScale *
-            (1f + pulse + activePulse);
+            (
+                1f +
+                idlePulse +
+                activePulse
+            );
+
+        float gatheredRatio =
+            matterRequired > 0
+                ? Mathf.Clamp01(
+                    (float)matterGathered /
+                    matterRequired
+                )
+                : 0f;
+
+        float coreScale =
+            1f +
+            gatheredRatio *
+            gatheredCoreScale;
 
         Color ringColor =
-            comboCount >= 3
-                ? comboColor
-                : activeColor;
+            GetOuterRingColor(
+                gatheredRatio
+            );
 
         UpdateRing(
             outerRing,
-            radius,
+            outerRadius,
             ringColor
         );
 
         float innerRadiusRatio =
-     fieldRadius > 0.001f
-         ? attractionRadius / fieldRadius
-         : attractionRadiusRatio;
+            fieldRadius > 0.001f
+                ? attractionRadius /
+                  fieldRadius
+                : attractionRadiusRatio;
+
+        float innerRadius =
+            outerRadius *
+            innerRadiusRatio *
+            coreScale;
+
+        Color innerColor =
+            GetInnerRingColor(
+                gatheredRatio,
+                ringColor
+            );
 
         UpdateRing(
             innerRing,
-            radius * innerRadiusRatio,
+            innerRadius,
+            innerColor
+        );
+    }
+
+    private Color GetOuterRingColor(
+        float gatheredRatio
+    )
+    {
+        if (gatheredRatio >= 1f)
+            return readyColor;
+
+        if (comboCount >= 3)
+            return comboColor;
+
+        return activeColor;
+    }
+
+    private Color GetInnerRingColor(
+        float gatheredRatio,
+        Color ringColor
+    )
+    {
+        Color baseRingColor =
             Color.Lerp(
                 inactiveColor,
                 ringColor,
                 0.8f
-            )
-        );
+            );
+
+        if (gatheredRatio >= 1f)
+        {
+            return Color.Lerp(
+                baseRingColor,
+                readyColor,
+                0.75f
+            );
+        }
+
+        return baseRingColor;
     }
 
     private void CreateRings()
     {
-        outerRing = CreateRing(
-            "DivineFieldOuterRing",
-            lineWidth
-        );
+        outerRing =
+            CreateRing(
+                "DivineFieldOuterRing",
+                lineWidth
+            );
 
-        innerRing = CreateRing(
-            "DivineFieldInnerRing",
-            lineWidth * 0.55f
-        );
+        innerRing =
+            CreateRing(
+                "DivineFieldInnerRing",
+                lineWidth *
+                0.55f
+            );
     }
 
     private LineRenderer CreateRing(
         string ringName,
-        float width)
+        float width
+    )
     {
         GameObject ringObject =
-            new GameObject(ringName);
+            new GameObject(
+                ringName
+            );
 
         ringObject.transform.SetParent(
             transform,
@@ -242,31 +376,51 @@ public class DivineFieldVisual : MonoBehaviour
 
         line.useWorldSpace = false;
         line.loop = true;
-        line.positionCount = circleSegments;
-        line.startWidth = width;
-        line.endWidth = width;
-        line.sortingOrder = 60;
+        line.positionCount =
+            circleSegments;
 
-        line.material =
-            new Material(
-                Shader.Find("Sprites/Default")
+        line.startWidth =
+            width;
+
+        line.endWidth =
+            width;
+
+        line.sortingOrder =
+            60;
+
+        Shader spriteShader =
+            Shader.Find(
+                "Sprites/Default"
             );
+
+        if (spriteShader != null)
+        {
+            line.material =
+                new Material(
+                    spriteShader
+                );
+        }
 
         line.textureMode =
             LineTextureMode.Stretch;
 
         return line;
     }
+
     private void UpdateRing(
         LineRenderer ring,
         float radius,
-        Color color)
+        Color color
+    )
     {
         if (ring == null)
             return;
 
-        ring.startColor = color;
-        ring.endColor = color;
+        ring.startColor =
+            color;
+
+        ring.endColor =
+            color;
 
         for (int i = 0; i < circleSegments; i++)
         {
@@ -276,13 +430,21 @@ public class DivineFieldVisual : MonoBehaviour
                 Mathf.PI *
                 2f;
 
-            Vector3 position = new Vector3(
-                Mathf.Cos(angle) * radius,
-                Mathf.Sin(angle) * radius,
-                0f
-            );
+            Vector3 position =
+                new Vector3(
+                    Mathf.Cos(angle) *
+                    radius,
 
-            ring.SetPosition(i, position);
+                    Mathf.Sin(angle) *
+                    radius,
+
+                    0f
+                );
+
+            ring.SetPosition(
+                i,
+                position
+            );
         }
     }
 }

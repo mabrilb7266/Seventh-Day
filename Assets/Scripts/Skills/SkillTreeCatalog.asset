@@ -41,6 +41,8 @@ MonoBehaviour:
     visualGroupId: starlight
     visualObjectsPerLevel: 2
     moteSpawnBonusPerLevel: 0.05
+    overrideRequiredMotes: 0
+    motesRequiredReductionPerLevel: 0
   - id: stellar_core
     tabId: cosmos
     title: Stellar Core
@@ -52,13 +54,15 @@ MonoBehaviour:
     graphPosition: {x: -140, y: 150}
     trackRadiusBonusPerLevel: 0
     condenseSpeedBonusPerLevel: 0.14
-    passiveEssencePerLevel: 0.35
+    passiveEssencePerLevel: 0.25
     essenceRewardBonusPerLevel: 0
     unlocksFirstWorldObject: 0
     unlocksTabId: 
     visualGroupId: infinity
     visualObjectsPerLevel: 2
     moteSpawnBonusPerLevel: 0
+    overrideRequiredMotes: 0
+    motesRequiredReductionPerLevel: 0
   - id: astral_resonance
     tabId: cosmos
     title: Astral Resonance
@@ -71,12 +75,14 @@ MonoBehaviour:
     trackRadiusBonusPerLevel: 0.06
     condenseSpeedBonusPerLevel: 0
     passiveEssencePerLevel: 0
-    essenceRewardBonusPerLevel: 0.4
+    essenceRewardBonusPerLevel: 0.6
     unlocksFirstWorldObject: 0
     unlocksTabId: 
     visualGroupId: nebula
     visualObjectsPerLevel: 1
     moteSpawnBonusPerLevel: 0
+    overrideRequiredMotes: 0
+    motesRequiredReductionPerLevel: 0
   - id: nova_ignition
     tabId: cosmos
     title: Nova Ignition
@@ -95,10 +101,13 @@ MonoBehaviour:
     visualGroupId: nebula
     visualObjectsPerLevel: 1
     moteSpawnBonusPerLevel: 0
+    overrideRequiredMotes: 0
+    motesRequiredReductionPerLevel: 0
   - id: world_seed
     tabId: cosmos
     title: World Seed
-    description: Shapes the first world, boosts mote Essence, and unlocks World
+    description: Shapes the first world, boosts mote Essence, and increases essence
+      spawn rate
     maxLevel: 2
     baseCost: 1
     costMultiplier: 1.85
@@ -112,4 +121,6 @@ MonoBehaviour:
     unlocksTabId: world
     visualGroupId: world_seed
     visualObjectsPerLevel: 1
-    moteSpawnBonusPerLevel: 0
+    moteSpawnBonusPerLevel: 0.2
+    overrideRequiredMotes: 0
+    motesRequiredReductionPerLevel: 0

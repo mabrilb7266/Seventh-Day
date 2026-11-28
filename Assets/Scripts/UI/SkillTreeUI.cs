@@ -116,6 +116,14 @@ public class SkillTreeUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndD
     private float previousTimeScale = 1f;
     private bool isPausedByPanel = false;
     private float currentZoom = 1f;
+    public bool IsPanelOpen
+    {
+        get
+        {
+            return skillTreePanel != null &&
+                   skillTreePanel.activeSelf;
+        }
+    }
     private Vector2 currentPan = Vector2.zero;
     private bool isDragging = false;
     private bool dragExceededThreshold = false;
